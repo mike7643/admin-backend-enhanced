@@ -1,5 +1,6 @@
 package com.comprehensive.eureka.admin.service.wordevent;
 
+import com.comprehensive.eureka.admin.redis.WordCacheVersion;
 import com.comprehensive.eureka.admin.service.AllowWordRedisService;
 import com.comprehensive.eureka.admin.service.ForbiddenWordRedisService;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ public class WordCacheSyncEventListener {
 
     private final ForbiddenWordRedisService forbiddenWordRedisService;
     private final AllowWordRedisService allowWordRedisService;
+    private final WordCacheVersion wordCacheVersion;
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handle(WordCacheSyncEvent event) {
@@ -23,6 +25,7 @@ public class WordCacheSyncEventListener {
                 case FORBIDDEN -> syncForbidden(event.action(), event.word());
                 case ALLOW -> syncAllow(event.action(), event.word());
             }
+            wordCacheVersion.bump();
         } catch (Exception ex) {
             log.error("레디스 동기화 이벤트 처리 실패: wordType={}, action={}, word={}",
                     event.wordType(), event.action(), event.word(), ex);
