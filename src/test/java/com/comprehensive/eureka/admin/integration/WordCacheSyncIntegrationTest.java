@@ -24,6 +24,7 @@ class WordCacheSyncIntegrationTest extends IntegrationTestSupport {
 
     private static final String FORBIDDEN_KEY = "forbidden:words";
     private static final String ALLOW_KEY = "allow:words";
+    private static final String VERSION_KEY = "badword:version";
 
     @Autowired private ForbiddenWordService forbiddenWordService;
     @Autowired private AllowWordService allowWordService;
@@ -39,6 +40,7 @@ class WordCacheSyncIntegrationTest extends IntegrationTestSupport {
         allowWordRepository.deleteAll();
         redisTemplate.delete(FORBIDDEN_KEY);
         redisTemplate.delete(ALLOW_KEY);
+        redisTemplate.delete(VERSION_KEY);
     }
 
     @Test
@@ -97,5 +99,22 @@ class WordCacheSyncIntegrationTest extends IntegrationTestSupport {
 
         assertThat(redisTemplate.opsForSet().members(FORBIDDEN_KEY))
                 .containsExactlyInAnyOrder("DB에만", "양쪽모두");
+    }
+
+    @Test
+    @DisplayName("Redis Set이 바뀔 때마다 챗봇 캐시 버전이 올라가고, 변경이 없으면 그대로다")
+    void cacheVersionIsBumpedOnlyWhenSetsChange() {
+        forbiddenWordService.addForbiddenWord(new ForbiddenWordRequestDto("버전말", true));
+        assertThat(redisTemplate.opsForValue().get(VERSION_KEY)).isEqualTo("1");
+
+        allowWordService.addAllowWord(new AllowWordRequestDto("버전허용", true));
+        assertThat(redisTemplate.opsForValue().get(VERSION_KEY)).isEqualTo("2");
+
+        redisSynchronizer.periodicSync();
+        assertThat(redisTemplate.opsForValue().get(VERSION_KEY)).isEqualTo("2");
+
+        redisTemplate.opsForSet().add(FORBIDDEN_KEY, "DB에없는말");
+        redisSynchronizer.periodicSync();
+        assertThat(redisTemplate.opsForValue().get(VERSION_KEY)).isEqualTo("3");
     }
 }
